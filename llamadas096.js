@@ -84,7 +84,12 @@
       // Context is created/resumed during the actual chooser-button gesture.
       if(!s.ctx)s.ctx=new AC();
       const bytes=await file.arrayBuffer();
-      const audio=await new Promise((resolve,reject)=>s.ctx.decodeAudioData(bytes,resolve,reject));
+      const raw=new Uint8Array(bytes);
+      // Vorbis is decoded by Godot, not by Safari.
+      if(raw.length>35 && String.fromCharCode(...raw.subarray(0,4))==='OggS' && String.fromCharCode(...raw.subarray(28+raw[26],34+raw[26]))==='vorbis'){finish(s,base64(bytes));return;}
+      let audio;
+      try { audio=await new Promise((resolve,reject)=>s.ctx.decodeAudioData(bytes.slice(0),resolve,reject)); }
+      catch(e) { if(bytes.byteLength<=2097152){finish(s,base64(bytes));return;} throw e; }
       if(active!==s)return;
       if(audio.duration>s.seconds+.05){s.hint.textContent=`Elige un audio de hasta ${s.seconds} segundos.`;s.go.disabled=false;return;}
       const n=Math.min(audio.length,Math.floor(s.seconds*audio.sampleRate));const mono=new Float32Array(n);
@@ -106,7 +111,7 @@
     const s={layer,hint,go,cancel,callback,seconds:Math.max(1,Math.min(8,Number(seconds)||5))};active=s;
     cancel.onclick=()=>finish(s,'','Cancelado.');
     if(importing){
-      const input=make('input');input.type='file';input.accept='audio/*,.mp3,.m4a,.aac,.wav,.ogg,.mp4';input.style.display='none';card.append(input);
+      const input=make('input');input.type='file';input.accept='audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.mp4';input.style.display='none';card.append(input);
       input.onchange=()=>fileChosen(s,input.files?.[0]);
       go.onclick=()=>{try{if(AC&&!s.ctx)s.ctx=new AC();s.ctx?.resume().catch(()=>{});}catch{}input.value='';input.click();};
     }else go.onclick=()=>begin(s);
